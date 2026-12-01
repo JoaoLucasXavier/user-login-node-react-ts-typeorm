@@ -1,99 +1,186 @@
-# User login using node, react, typescript and typeorm
+# User Login: Node.js + React + TypeScript + TypeORM
 
-User authentication and authorization with node, react, typescript and typeorm
+![Node.js](https://img.shields.io/badge/Node.js-16-339933?logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-17-61DAFB?logo=react&logoColor=black)
+![TypeORM](https://img.shields.io/badge/TypeORM-0.2-FE0803?logo=typeorm&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-## Features
+Aplicação **full stack** de **autenticação e autorização** com controle de acesso baseado em papéis (**RBAC: Role-Based Access Control**).
 
-- Users register
-- User login
-- Permissions register
-- Roles register
-- Products register
-- Add User Roles
-- Add Permission Roles
+O back-end é uma API REST em **Node.js + Express + TypeScript** com **TypeORM** e **MySQL**, autenticação via **JWT** e senhas com hash **bcrypt**. O front-end, em **React + TypeScript**, tem login, rotas privadas e componentes que aparecem ou somem conforme os papéis do usuário logado. Todo o ambiente sobe com **Docker Compose**.
 
-## Run App
+## Funcionalidades
 
-- `docker-compose up -d`
-- `docker exec -it node_8969dfee bash`
-- `npm run typeorm migration:run`
+- Cadastro de **permissões**, **papéis (roles)** e **usuários**.
+- Associação **N:N** entre usuários ↔ papéis e papéis ↔ permissões.
+- **Login** com geração de token **JWT** (validade de 1 dia).
+- **Senhas criptografadas** com bcrypt.
+- **Middleware de autorização** (`is([...roles])`) que protege as rotas conforme o papel do usuário.
+- CRUD de **produtos** restrito ao papel `ROLE_ADMIN`.
+- No front-end:
+  - **Contexto de autenticação** (React Context API) com o token salvo no `localStorage`.
+  - **Rotas privadas** que exigem login e papéis específicos.
+  - **Componente de permissão** que mostra itens de menu só para quem tem o papel necessário.
 
-## Open in browser
+## Arquitetura
 
-- Back-end: `http://localhost:3001/`
-- Front-end:` http://localhost:3000/`
+```
+┌───────────────────────┐   HTTP + JWT   ┌──────────────────────────┐    TypeORM    ┌─────────────┐
+│ Front-end (React/TS)  │ ─────────────► │ API (Express/TS)         │ ────────────► │  MySQL 8.0  │
+│ :3000                 │                │ :3001                    │               │  :3306      │
+│ • AuthContext         │                │ • Controllers            │               └─────────────┘
+│ • PrivateRoutes       │                │ • Repositories (TypeORM) │
+│ • PermissionComponent │                │ • Middleware RBAC        │
+└───────────────────────┘                └──────────────────────────┘
+```
+
+### Modelo de dados
+
+```
+users ──< users_roles >── roles ──< permissions_roles >── permissions
+
+products
+```
+
+## Estrutura
+
+```
+.
+├── docker-compose.yml          # Node (API), React e MySQL
+├── backend
+│   ├── ormconfig.json          # Configuração do TypeORM
+│   ├── postman/                # Collection do Postman
+│   └── src
+│       ├── controllers/        # Auth, User, Role, Permission, Product
+│       ├── database/migrations # Migrations do TypeORM
+│       ├── middlewares/        # checkPermissions (RBAC)
+│       ├── models/             # Entidades
+│       ├── repositories/       # Repositórios customizados
+│       ├── routes.ts
+│       └── server.ts
+└── frontend
+    └── src
+        ├── components/PermissionComponents
+        ├── contexts/AuthContext.tsx
+        ├── pages/              # Login, Dashboard, Product
+        ├── routes/             # Rotas públicas e privadas
+        └── services/ApiService.ts
+```
+
+## Como executar
+
+### Pré-requisitos
+
+- [Docker](https://docs.docker.com/get-docker/) e Docker Compose
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/JoaoLucasXavier/user-login-node-react-ts-typeorm.git
+cd user-login-node-react-ts-typeorm
+```
+
+### 2. Subir os containers
+
+```bash
+docker compose up -d
+```
+
+Na primeira execução as dependências do back-end e do front-end são instaladas dentro dos containers, então pode levar alguns minutos.
+
+### 3. Rodar as migrations
+
+```bash
+docker exec -it node_8969dfee bash
+npm run typeorm migration:run
+```
+
+### 4. Acessar
+
+| Serviço   | URL                    |
+| --------- | ---------------------- |
+| Front-end | http://localhost:3000  |
+| API       | http://localhost:3001  |
+| MySQL     | `localhost:3306` (user: `user` / senha: `password`) |
+
+### 5. Criar o primeiro usuário administrador
+
+Use os endpoints abaixo na ordem: permissão → papel → usuário. Depois faça login no front-end com o usuário criado.
 
 ## Endpoints
 
-### User Admin
+Exemplos completos em [backend/src/api](backend/src/api) (VS Code REST Client) e na [collection do Postman](backend/postman).
 
-    POST http://127.0.0.1:3001/permissions HTTP/1.1
-    content-type: application/json
+| Método | Rota            | Autorização  | Descrição                              |
+| ------ | --------------- | ------------ | -------------------------------------- |
+| POST   | `/permissions`  | Pública      | Cadastra uma permissão                 |
+| POST   | `/roles`        | Pública      | Cadastra um papel com permissões       |
+| POST   | `/users`        | Pública      | Cadastra um usuário com papéis         |
+| GET    | `/users/roles`  | Token JWT    | Lista os papéis do usuário logado      |
+| POST   | `/login`        | Pública      | Autentica e retorna o token JWT        |
+| POST   | `/product`      | `ROLE_ADMIN` | Cadastra um produto                    |
+| GET    | `/product`      | `ROLE_ADMIN` | Lista os produtos                      |
+| GET    | `/product/:id`  | `ROLE_ADMIN` | Busca um produto pelo ID               |
 
-    {
-        "name":"EVERYTHING",
-        "description":"Can everything"
-    }
+**1. Criar permissão**
 
-    ###
+```http
+POST http://127.0.0.1:3001/permissions
+Content-Type: application/json
 
-    POST http://127.0.0.1:3001/roles HTTP/1.1
-    content-type: application/json
+{ "name": "EVERYTHING", "description": "Can everything" }
+```
 
-    {
-        "name":"ROLE_ADMIN",
-        "description":"admin role",
-        "permissions": [
-            "a47d2c72-d1be-4c24-a609-bee2c17a610c"
-        ]
-    }
+**2. Criar papel** (use o `id` da permissão retornada)
 
-    ###
+```http
+POST http://127.0.0.1:3001/roles
+Content-Type: application/json
 
-    POST http://127.0.0.1:3001/users HTTP/1.1
-    content-type: application/json
+{ "name": "ROLE_ADMIN", "description": "admin role", "permissions": ["<permission-id>"] }
+```
 
-    {
-        "name":"John",
-        "username":"john",
-        "password": "f928264d",
-        "roles": [
-            "2e4986a5-d245-4910-8650-3372cef4ffb9"
-        ]
-    }
+**3. Criar usuário** (use o `id` do papel retornado)
 
-    ###
+```http
+POST http://127.0.0.1:3001/users
+Content-Type: application/json
 
-    GET http://127.0.0.1:3001/users/roles HTTP/1.1
+{ "name": "John", "username": "john", "password": "f928264d", "roles": ["<role-id>"] }
+```
 
-### Login
+**4. Login**
 
-    POST http://127.0.0.1:3001/login HTTP/1.1
-    content-type: application/json
+```http
+POST http://127.0.0.1:3001/login
+Content-Type: application/json
 
-    {
-        "username":"john",
-        "password":"f928264d"
-    }
+{ "username": "john", "password": "f928264d" }
+```
 
-### Product
+**5. Rota protegida**
 
-    @authToken = ******************************************************************************
+```http
+GET http://127.0.0.1:3001/product
+Authorization: Bearer <token>
+```
 
-    POST http://127.0.0.1:3001/product HTTP/1.1
-    content-type: application/json
-    Authorization: Bearer {{authToken}}
-    {
-        "name":"Cell phone"
-    }
+## Tecnologias
 
-    ###
+**Back-end:** Node.js, Express, TypeScript, TypeORM, MySQL, JWT (jsonwebtoken), bcryptjs, CORS
 
-    GET http://127.0.0.1:3001/product HTTP/1.1
-    Authorization: Bearer {{authToken}}
+**Front-end:** React 17, TypeScript, React Router, Context API, Axios
 
+**Infra:** Docker, Docker Compose
 
-    ###
+## Autor
 
-    GET http://127.0.0.1:3001/product/1 HTTP/1.1
-    Authorization: Bearer {{authToken}}
+**João Lucas Xavier Gonçalves**, Desenvolvedor Full Stack
+
+[LinkedIn](https://www.linkedin.com/in/joaolucasxaviergoncalves/) · [GitHub](https://github.com/JoaoLucasXavier)
+
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
